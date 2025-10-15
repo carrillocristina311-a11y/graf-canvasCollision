@@ -1,149 +1,127 @@
 const canvas = document.getElementById("gameCanvas");
-let ctx = canvas.getContext("2d");
+const ctx = canvas.getContext("2d");
 
-// Dimensiones del canvas
-const window_height = window.innerHeight;
-const window_width = window.innerWidth;
-canvas.height = window_height;
-canvas.width = window_width;
-canvas.style.background = "#ff8";
+// Ajustar dimensiones
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+canvas.style.background = "#bde0fe"; // cielo azul claro
 
-// Clase Circle
-class Circle {
-  constructor(x, y, radius, color, text, speed) {
-    this.posX = x;
-    this.posY = y;
-    this.radius = radius;
-    this.originalColor = color;
+let clouds = [];
+let score = 0;
+
+// Clase Nube
+class Cloud {
+  constructor(x, size, color, speed) {
+    this.x = x;
+    this.y = -size;
+    this.size = size;
     this.color = color;
-    this.text = text;
     this.speed = speed;
-    this.dx = (Math.random() < 0.5 ? -1 : 1) * this.speed;
-    this.dy = (Math.random() < 0.5 ? -1 : 1) * this.speed;
-    this.flashTime = 0;
   }
 
   draw(context) {
     context.beginPath();
-    context.strokeStyle = this.color;
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.font = "20px Arial";
-    context.fillText(this.text, this.posX, this.posY);
-    context.lineWidth = 2;
-    context.arc(this.posX, this.posY, this.radius, 0, Math.PI * 2, false);
-    context.stroke();
+    context.fillStyle = this.color;
+
+    // Dibujo aproximado de una nube con curvas
+    const s = this.size;
+    const x = this.x;
+    const y = this.y;
+
+    context.moveTo(x, y + s * 0.4);
+    context.bezierCurveTo(x - s * 0.2, y, x + s * 0.2, y - s * 0.3, x + s * 0.4, y + s * 0.1);
+    context.bezierCurveTo(x + s * 0.8, y - s * 0.3, x + s * 1.2, y, x + s, y + s * 0.4);
+    context.bezierCurveTo(x + s * 1.2, y + s * 0.6, x + s * 0.8, y + s * 0.8, x + s * 0.4, y + s * 0.6);
+    context.bezierCurveTo(x + s * 0.2, y + s * 0.8, x - s * 0.2, y + s * 0.6, x, y + s * 0.4);
+
     context.closePath();
+    context.fill();
   }
 
-  move() {
-    this.posX += this.dx;
-    this.posY += this.dy;
+  update() {
+    this.y += this.speed;
 
-    // Rebote en los bordes
-    if (this.posX + this.radius > window_width || this.posX - this.radius < 0) {
-      this.dx = -this.dx;
-      this.posX = Math.max(this.radius, Math.min(this.posX, window_width - this.radius));
-    }
-
-    if (this.posY + this.radius > window_height || this.posY - this.radius < 0) {
-      this.dy = -this.dy;
-      this.posY = Math.max(this.radius, Math.min(this.posY, window_height - this.radius));
-    }
-
-    // Control del "flash" azul
-    if (this.flashTime > 0) {
-      this.flashTime--;
-      if (this.flashTime === 0) {
-        this.color = this.originalColor;
-      }
+    // Reiniciar nube al llegar abajo
+    if (this.y > canvas.height) {
+      this.y = -this.size;
+      this.x = Math.random() * (canvas.width - this.size);
+      this.speed = Math.random() * 2 + 1;
+      this.color = randomCloudColor();
     }
   }
 
-  detectCollision(otherCircle) {
-    const dx = this.posX - otherCircle.posX;
-    const dy = this.posY - otherCircle.posY;
-    const distance = Math.sqrt(dx * dx + dy * dy);
-    return distance < this.radius + otherCircle.radius;
-  }
-
-  handleCollision(otherCircle) {
-    // Vector entre los círculos
-    const dx = this.posX - otherCircle.posX;
-    const dy = this.posY - otherCircle.posY;
-    const distance = Math.sqrt(dx * dx + dy * dy);
-
-    // Normalizar el vector
-    const nx = dx / distance;
-    const ny = dy / distance;
-
-    // Separar los círculos para que no se queden pegados
-    const overlap = (this.radius + otherCircle.radius) - distance;
-    const correction = overlap / 2;
-
-    this.posX += nx * correction;
-    this.posY += ny * correction;
-    otherCircle.posX -= nx * correction;
-    otherCircle.posY -= ny * correction;
-
-    // Intercambiar direcciones (rebote simple)
-    const tempDx = this.dx;
-    const tempDy = this.dy;
-    this.dx = otherCircle.dx;
-    this.dy = otherCircle.dy;
-    otherCircle.dx = tempDx;
-    otherCircle.dy = tempDy;
-
-    // "Flash" azul
-    this.color = "#0000FF";
-    otherCircle.color = "#0000FF";
-    this.flashTime = 10;
-    otherCircle.flashTime = 10;
-  }
-
-  update(context) {
-    this.move();
-    this.draw(context);
+  isClicked(mouseX, mouseY) {
+    // Caja delimitadora simple para clic
+    return (
+      mouseX >= this.x - this.size * 0.2 &&
+      mouseX <= this.x + this.size * 1.2 &&
+      mouseY >= this.y - this.size * 0.3 &&
+      mouseY <= this.y + this.size * 0.8
+    );
   }
 }
 
-// Crear círculos
-let circles = [];
+// Genera color tipo nube (blanco a gris claro)
+function randomCloudColor() {
+  const lightness = Math.floor(Math.random() * 20) + 80; // 80–100% luminosidad
+  return `hsl(0, 0%, ${lightness}%)`;
+}
 
-function generateCircles(n) {
+// Generar varias nubes
+function generateClouds(n) {
   for (let i = 0; i < n; i++) {
-    let radius = Math.random() * 30 + 20;
-    let x = Math.random() * (window_width - radius * 2) + radius;
-    let y = Math.random() * (window_height - radius * 2) + radius;
-    let color = `#${Math.floor(Math.random() * 16777215).toString(16)}`;
-    let speed = Math.floor(Math.random() * 5) + 1;
-    let text = `C${i + 1}`;
-    circles.push(new Circle(x, y, radius, color, text, speed));
+    const size = Math.random() * 60 + 60;
+    const x = Math.random() * (canvas.width - size);
+    const color = randomCloudColor();
+    const speed = Math.random() * 2 + 1.5;
+    clouds.push(new Cloud(x, size, color, speed));
   }
 }
 
-// Manejo de colisiones
-function handleCollisions() {
-  for (let i = 0; i < circles.length; i++) {
-    for (let j = i + 1; j < circles.length; j++) {
-      let circleA = circles[i];
-      let circleB = circles[j];
+// Detectar clic para eliminar nubes
+canvas.addEventListener("click", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mouseX = e.clientX - rect.left;
+  const mouseY = e.clientY - rect.top;
 
-      if (circleA.detectCollision(circleB)) {
-        circleA.handleCollision(circleB);
-      }
+  for (let i = 0; i < clouds.length; i++) {
+    if (clouds[i].isClicked(mouseX, mouseY)) {
+      clouds.splice(i, 1);
+      score++;
+
+      // Crear una nueva nube
+      const size = Math.random() * 60 + 60;
+      const x = Math.random() * (canvas.width - size);
+      const color = randomCloudColor();
+      const speed = Math.random() * 2 + 1.5;
+      clouds.push(new Cloud(x, size, color, speed));
+
+      break;
     }
   }
+});
+
+// Dibujar contador
+function drawScore() {
+  ctx.font = "24px Arial";
+  ctx.fillStyle = "black";
+  ctx.textAlign = "right";
+  ctx.fillText(`Nubes eliminadas: ${score}`, canvas.width - 20, 30);
 }
 
-// Animación
+// Animación principal
 function animate() {
-  ctx.clearRect(0, 0, window_width, window_height);
-  handleCollisions();
-  circles.forEach((circle) => circle.update(ctx));
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  for (let cloud of clouds) {
+    cloud.update();
+    cloud.draw(ctx);
+  }
+
+  drawScore();
   requestAnimationFrame(animate);
 }
 
 // Iniciar
-generateCircles(20);
+generateClouds(12);
 animate();
